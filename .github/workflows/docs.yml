@@ -1,0 +1,76 @@
+name: API Documentation
+
+on:
+  push:
+    branches:
+      - next
+    paths: &doc_paths
+      - "include/capstone/**"
+      - "docs/Doxyfile.in"
+      - "docs/README.md"
+      - "docs/capstone-logo.png"
+      - "CMakeLists.txt"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths: *doc_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Pinned to ubuntu-24.04 so WARN_AS_ERROR runs against a consistent Doxygen version.
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ${{ github.workflow }}-build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Doxygen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends doxygen
+
+      - name: Build API documentation
+        run: |
+          doxygen --version
+          cmake -B build \
+            -DCAPSTONE_BUILD_DOCS=ON \
+            -DCAPSTONE_DOCS_WERROR=ON \
+            -DCAPSTONE_BUILD_LEGACY_TESTS=OFF \
+            -DCAPSTONE_BUILD_CSTOOL=OFF
+          cmake --build build --target docs
+
+      - name: Upload documentation artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: capstone-api-docs
+          path: build/docs/html
+          retention-days: 7
+
+      - name: Upload GitHub Pages artifact
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/next' && github.repository == 'capstone-engine/capstone') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/docs/html
+
+  deploy:
+    needs: build
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/next' && github.repository == 'capstone-engine/capstone') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
