@@ -18,6 +18,11 @@ tests = [
     f"cstest_py {root_dir}/tests/features/",
 ]
 
+examples_dir = root_dir / "bindings" / "python" / "examples"
+if examples_dir.is_dir():
+    for example in sorted(examples_dir.glob("*.py")):
+        tests.append(f"{sys.executable} {example}")
+
 expected_to_fail = [
     f"cstest_py {root_dir}/tests/negative/",
 ]
